@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Querida Vivi
 
-## Getting Started
+Espacio privado para que personas cercanas a Viviana le dejen cartas, fotos y videos. Cada quien ve solo lo suyo. Lo publicado llega a Vivi al momento, sin una cola de aprobación.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 (App Router, Cache Components) y React 19
+- TypeScript estricto
+- Tailwind CSS 4
+- Supabase: Postgres, Auth, Storage y RLS
+- Zod y React Hook Form
+- Lucide
+- Compresión de fotos en el navegador y, como referencia de pruebas, `sharp`
+- Video en el navegador con Mediabunny / WebCodecs, y un worker con FFmpeg
+- Vitest, Testing Library y Playwright
+
+## Requisitos
+
+- Node.js 20.9 o superior
+- Un proyecto de Supabase
+
+## Puesta en marcha
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+En Windows PowerShell: `Copy-Item .env.example .env.local`.
+
+Completa `.env.local` y sigue [docs/SUPABASE.md](docs/SUPABASE.md) para crear las tablas, las políticas y las cuentas de administración y de Vivi. Los límites y el video están en [docs/MEDIA.md](docs/MEDIA.md).
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Comando | Uso |
+|---|---|
+| `npm run dev` | Desarrollo |
+| `npm run build` | Producción |
+| `npm run lint` | ESLint |
+| `npm test` | Pruebas unitarias y de componente |
+| `npm run test:e2e` | Playwright contra el servidor de desarrollo |
+| `npm run media-worker` | Cola de videos que el navegador no pudo preparar |
 
-## Learn More
+## Rutas
 
-To learn more about Next.js, take a look at the following resources:
+- `/` inicio
+- `/registro`, `/login`, `/recuperar-contrasena`, `/restablecer-contrasena`
+- `/mis-mensajes`, `/mis-mensajes/nuevo`, `/mis-mensajes/[id]`
+- `/vivi`, `/vivi/mensajes/[id]`
+- `/admin`, `/admin/usuarios`, `/admin/mensajes`, `/admin/reportes`
+- `/perfil`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+El proxy refresca la sesión. Cada página privada vuelve a comprobar el perfil, y las operaciones sensibles también. Una cuenta suspendida termina en `/cuenta-suspendida` y la base rechaza sus escrituras.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Variables
 
-## Deploy on Vercel
+| Variable | Dónde |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Navegador y servidor |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Navegador |
+| `SUPABASE_SERVICE_ROLE_KEY` | Solo servidor |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Netlify
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Importa el repositorio. `netlify.toml` usa Node 22 y `@netlify/plugin-nextjs`.
+2. Define las tres variables de entorno. Los correos de confirmación usan la dirección desde la que la persona se registró.
+3. En Supabase, añade `https://tu-sitio.netlify.app/auth/callback` a las redirect URLs.
+4. El worker de video no corre dentro de Netlify. Déjalo en una computadora o un proceso aparte con `npm run media-worker` mientras haya videos en cola. Si el navegador de la persona puede transcodificar, no hace falta esperar al worker.
+
+No depende de funciones exclusivas de Vercel.
+
+## Decisiones
+
+- El rol sale de `profiles`, nunca de `user_metadata`.
+- Los estados de un mensaje son `draft`, `published` y `hidden`.
+- Los identificadores son UUID porque tienen que coincidir con Supabase Auth. El volumen previsto no justifica otra clave.
+- Las fotos se comprimen en el dispositivo para no mandar 50 MB a una función. El worker de video existe porque un video de 500 MB no debe procesarse en una Server Action.
+- No hay muro público ni música.
+
+## Pruebas
+
+`npm test` cubre acceso, validación, el SQL de RLS, la compresión de imágenes con `sharp` y la transcodificación con FFmpeg. `npm run test:e2e` cubre el inicio, la redirección de rutas privadas y la validación visible del registro.
+
+Esas pruebas no levantan un proyecto Supabase remoto. Las políticas se revisan sobre la migración y se aplican cuando ejecutas el SQL en el proyecto. No afirmes que un mensaje real llegó a Vivi hasta haber creado las cuentas y publicado uno.
