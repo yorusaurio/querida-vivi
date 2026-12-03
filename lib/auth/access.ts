@@ -25,6 +25,13 @@ export function isProtectedPath(pathname: string) {
   );
 }
 
+export function hasSupabaseSessionCookie(names: Iterable<string>) {
+  for (const name of names) {
+    if (name.includes("-auth-token")) return true;
+  }
+  return false;
+}
+
 export function isSafeRedirect(value: string) {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
     return false;

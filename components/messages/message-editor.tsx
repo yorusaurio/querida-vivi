@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   createMessage,
   deleteAttachment,
+  deleteMessage,
   queueVideoJob,
   registerReadyAttachment,
   retryVideoJob,
@@ -46,6 +47,19 @@ type TrimState = {
   end: string;
 };
 
+type StagedFile = {
+  localId: string;
+  file: File;
+  fileName: string;
+  mediaType: "image" | "video";
+  originalSize: number;
+  originalMime: string;
+  previewUrl: string;
+  delivery: "ready" | "queue";
+  trimStart: number;
+  trimEnd: number | null;
+};
+
 function storagePath(userId: string, messageId: string, extension: string) {
   return `${userId}/${messageId}/${crypto.randomUUID()}.${extension}`;
 }
@@ -72,8 +86,13 @@ export function MessageEditor({
   const [percent, setPercent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [trim, setTrim] = useState<TrimState | null>(null);
-  const imageCount = attachments.filter((item) => item.mediaType === "image").length;
-  const hasVideo = attachments.some((item) => item.mediaType === "video");
+  const [staged, setStaged] = useState<StagedFile[]>([]);
+  const stagedRef = useRef<StagedFile[]>([]);
+  const imageCount =
+    attachments.filter((item) => item.mediaType === "image").length +
+    staged.filter((item) => item.mediaType === "image").length;
+  const hasVideo =
+    attachments.some((item) => item.mediaType === "video") || staged.some((item) => item.mediaType === "video");
 
   const form = useForm<ComposerValues>({
     resolver: zodResolver(messageSchema),
@@ -92,13 +111,26 @@ export function MessageEditor({
     setNotice(messageText);
   }
 
-  async function ensureMessageId() {
-    if (messageId) return messageId;
-    const values = form.getValues();
-    const created = await createMessage({ ...values, intent: "draft" });
-    if (!created.ok) throw new Error(created.message ?? "No pudimos guardar el borrador.");
-    setMessageId(created.id);
-    return created.id;
+  useEffect(() => {
+    stagedRef.current = staged;
+  }, [staged]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of stagedRef.current) URL.revokeObjectURL(item.previewUrl);
+    };
+  }, []);
+
+  function stageFile(item: StagedFile) {
+    setStaged((current) => [...current, item]);
+  }
+
+  function unstage(localId: string) {
+    setStaged((current) => {
+      const found = current.find((item) => item.localId === localId);
+      if (found) URL.revokeObjectURL(found.previewUrl);
+      return current.filter((item) => item.localId !== localId);
+    });
   }
 
   async function uploadReadyFile(id: string, file: File, originalSize: number, originalMime: string, mediaType: "image" | "video") {
@@ -125,22 +157,46 @@ export function MessageEditor({
     if (!registered.ok) throw new Error(registered.message ?? "No pudimos guardar el archivo.");
   }
 
-  async function prepareImage(file: File) {
-    if (imageCount >= mediaLimits.image.maxPerMessage) {
+  async function prepareImages(files: File[]) {
+    const room = mediaLimits.image.maxPerMessage - imageCount;
+    if (room <= 0) {
       showError("Este mensaje ya tiene el máximo de 10 fotografías.");
       return;
     }
+    const accepted = files.slice(0, room);
+    const limited = files.length > room;
+    if (limited) {
+      showError(`Solo puedes añadir ${room} ${room === 1 ? "fotografía" : "fotografías"} más.`);
+    }
     setBusy(true);
-    setNotice(null);
+    if (!limited) setNotice(null);
+    let prepared = 0;
     try {
-      setProgress("Preparando la fotografía…");
-      const compressed = await compressImageInBrowser(file);
-      const id = await ensureMessageId();
-      await uploadReadyFile(id, compressed.file, compressed.originalSize, file.type || "image/jpeg", "image");
-      setNoticeTone("success");
-      setNotice(`Fotografía lista. Pasó de ${formatBytes(compressed.originalSize)} a ${formatBytes(compressed.finalSize)}.`);
-      router.replace(`/mis-mensajes/${id}`);
-      router.refresh();
+      for (const file of accepted) {
+        setProgress(accepted.length > 1 ? `Preparando fotografías (${prepared + 1} de ${accepted.length})…` : "Preparando la fotografía…");
+        const compressed = await compressImageInBrowser(file);
+        stageFile({
+          localId: crypto.randomUUID(),
+          file: compressed.file,
+          fileName: file.name,
+          mediaType: "image",
+          originalSize: compressed.originalSize,
+          originalMime: file.type || "image/jpeg",
+          previewUrl: URL.createObjectURL(compressed.file),
+          delivery: "ready",
+          trimStart: 0,
+          trimEnd: null,
+        });
+        prepared += 1;
+      }
+      if (prepared > 0 && !limited) {
+        setNoticeTone("success");
+        setNotice(
+          prepared === 1
+            ? "Fotografía lista. Se guardará en este mensaje cuando pulses Guardar borrador o Publicar para Vivi."
+            : `${prepared} fotografías listas. Se guardarán juntas en este mensaje cuando pulses Guardar borrador o Publicar para Vivi.`,
+        );
+      }
     } catch (error) {
       showError(error instanceof Error ? error.message : "Hubo un problema al preparar la fotografía. Puedes intentarlo nuevamente.");
     } finally {
@@ -172,13 +228,21 @@ export function MessageEditor({
       const clip = range ?? { start: 0, end: duration };
       setProgress("Estamos preparando tu video para que Vivi pueda verlo con buena calidad.");
       const prepared = await transcodeVideoInBrowser(file, clip, (value) => setPercent(Math.round(value * 100)));
-      const id = await ensureMessageId();
-      await uploadReadyFile(id, prepared, file.size, file.type || "video/mp4", "video");
+      stageFile({
+        localId: crypto.randomUUID(),
+        file: prepared,
+        fileName: file.name,
+        mediaType: "video",
+        originalSize: file.size,
+        originalMime: file.type || "video/mp4",
+        previewUrl: URL.createObjectURL(prepared),
+        delivery: "ready",
+        trimStart: clip.start,
+        trimEnd: clip.end,
+      });
       setTrim(null);
       setNoticeTone("success");
-      setNotice(`Video listo. Pasó de ${formatBytes(file.size)} a ${formatBytes(prepared.size)}.`);
-      router.replace(`/mis-mensajes/${id}`);
-      router.refresh();
+      setNotice(`Video listo. Pasó de ${formatBytes(file.size)} a ${formatBytes(prepared.size)}. Se guardará cuando pulses Guardar borrador o Publicar para Vivi.`);
     } catch (error) {
       const text = error instanceof Error ? error.message : "Hubo un problema al procesar el archivo. Puedes intentarlo nuevamente.";
       showError(text);
@@ -190,41 +254,55 @@ export function MessageEditor({
     }
   }
 
-  async function queueOriginal() {
-    if (!trim) return;
-    setBusy(true);
-    try {
-      const id = await ensureMessageId();
-      const supabase = createClient();
-      const extension = trim.file.name.split(".").pop()?.toLowerCase() || "mp4";
-      const safeExtension = ["mp4", "mov", "webm"].includes(extension) ? extension : "mp4";
-      const sourcePath = `${userId}/${id}/${crypto.randomUUID()}-source.${safeExtension}`;
-      const uploaded = await supabase.storage.from("incoming").upload(sourcePath, trim.file, {
-        contentType: trim.file.type || "application/octet-stream",
-        upsert: false,
-      });
-      if (uploaded.error) throw new Error("No pudimos guardar el video para prepararlo. Inténtalo de nuevo.");
-      const start = Number(trim.start);
-      const end = trim.duration > 0 ? Number(trim.end) : null;
-      const queued = await queueVideoJob({
-        messageId: id,
-        sourcePath,
-        fileName: trim.file.name,
-        mimeType: trim.file.type || "video/mp4",
-        originalSize: trim.file.size,
-        trimStart: Number.isFinite(start) ? start : 0,
-        trimEnd: end !== null && Number.isFinite(end) ? end : null,
-      });
-      if (!queued.ok) throw new Error(queued.message ?? "No pudimos dejar el video en preparación.");
-      setTrim(null);
-      setNoticeTone("success");
-      setNotice("Dejamos el video en preparación. Puedes seguir editando el mensaje.");
-      router.replace(`/mis-mensajes/${id}`);
-      router.refresh();
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Hubo un problema al procesar el archivo. Puedes intentarlo nuevamente.");
-    } finally {
-      setBusy(false);
+  function queueOriginal() {
+    if (!trim || hasVideo) {
+      if (hasVideo) showError("Este mensaje ya tiene un video.");
+      return;
+    }
+    const start = Number(trim.start);
+    const end = trim.duration > 0 ? Number(trim.end) : null;
+    stageFile({
+      localId: crypto.randomUUID(),
+      file: trim.file,
+      fileName: trim.file.name,
+      mediaType: "video",
+      originalSize: trim.file.size,
+      originalMime: trim.file.type || "video/mp4",
+      previewUrl: URL.createObjectURL(trim.file),
+      delivery: "queue",
+      trimStart: Number.isFinite(start) ? start : 0,
+      trimEnd: end !== null && Number.isFinite(end) ? end : null,
+    });
+    setTrim(null);
+    setNoticeTone("success");
+    setNotice("El video quedó en este mensaje. Se enviará a preparar cuando pulses Guardar borrador o Publicar para Vivi.");
+  }
+
+  async function storeStagedFiles(id: string, files: StagedFile[]) {
+    for (const item of files) {
+      if (item.delivery === "queue") {
+        const supabase = createClient();
+        const extension = item.fileName.split(".").pop()?.toLowerCase() || "mp4";
+        const safeExtension = ["mp4", "mov", "webm"].includes(extension) ? extension : "mp4";
+        const sourcePath = `${userId}/${id}/${crypto.randomUUID()}-source.${safeExtension}`;
+        const uploaded = await supabase.storage.from("incoming").upload(sourcePath, item.file, {
+          contentType: item.originalMime || "application/octet-stream",
+          upsert: false,
+        });
+        if (uploaded.error) throw new Error("No pudimos guardar el video para prepararlo. Inténtalo de nuevo.");
+        const queued = await queueVideoJob({
+          messageId: id,
+          sourcePath,
+          fileName: item.fileName,
+          mimeType: item.originalMime || "video/mp4",
+          originalSize: item.originalSize,
+          trimStart: item.trimStart,
+          trimEnd: item.trimEnd,
+        });
+        if (!queued.ok) throw new Error(queued.message ?? "No pudimos dejar el video en preparación.");
+        continue;
+      }
+      await uploadReadyFile(id, item.file, item.originalSize, item.originalMime, item.mediaType);
     }
   }
 
@@ -251,24 +329,65 @@ export function MessageEditor({
         className="grid gap-5"
         noValidate
         onSubmit={form.handleSubmit(async (values, event) => {
+          if (busy) {
+            showError("Todavía estamos preparando un archivo. Espera un momento para guardarlo.");
+            return;
+          }
           const submitter = (event?.nativeEvent as SubmitEvent | undefined)?.submitter;
           const intent = submitter instanceof HTMLButtonElement && submitter.value === "published" ? "published" : "draft";
           setNotice(null);
-          const payload = { ...values, intent };
+          const files = staged;
+          const hasReadySaved = attachments.some((item) => item.processingStatus === "ready");
+          const needsFilesBeforePublish =
+            intent === "published" && values.content.trim().length === 0 && !hasReadySaved && files.length > 0;
+          const saveIntent = needsFilesBeforePublish ? "draft" : intent;
+          const existed = Boolean(messageId);
           const result = messageId
-            ? await updateMessage(messageId, payload)
-            : await createMessage(payload);
+            ? await updateMessage(messageId, { ...values, intent: saveIntent })
+            : await createMessage({ ...values, intent: saveIntent });
           if (!result.ok) {
             showError(result.message ?? "No pudimos guardar el mensaje.");
             return;
           }
-          if (!messageId && "id" in result) {
-            router.replace(`/mis-mensajes/${result.id}`);
-          } else {
-            setNoticeTone("success");
-            setNotice("message" in result && result.message ? result.message : "Guardamos los cambios.");
-            router.refresh();
+          const id = messageId ?? ("id" in result ? result.id : null);
+          if (!id) {
+            showError("No pudimos guardar el mensaje.");
+            return;
           }
+          setMessageId(id);
+          try {
+            if (files.length > 0) {
+              setProgress("Guardando los archivos en tu mensaje…");
+              await storeStagedFiles(id, files);
+              for (const item of files) URL.revokeObjectURL(item.previewUrl);
+              setStaged([]);
+            }
+          } catch (error) {
+            if (!existed) {
+              await deleteMessage(id);
+              setMessageId(null);
+            }
+            showError(error instanceof Error ? error.message : "Hubo un problema al guardar los archivos. Puedes intentarlo nuevamente.");
+            setProgress(null);
+            return;
+          }
+          setProgress(null);
+          if (needsFilesBeforePublish) {
+            const published = await updateMessage(id, { ...values, intent: "published" });
+            if (!published.ok) {
+              showError(published.message ?? "Guardamos el borrador, pero no pudimos publicarlo.");
+              router.replace(`/mis-mensajes/${id}`);
+              router.refresh();
+              return;
+            }
+          }
+          if (!existed) {
+            router.replace(`/mis-mensajes/${id}`);
+            return;
+          }
+          setNoticeTone("success");
+          setNotice(intent === "published" ? "Vivi ya puede leer tu mensaje." : "Guardamos el borrador.");
+          router.refresh();
         })}
       >
         <Field label="Título" htmlFor="title" hint="Opcional." error={form.formState.errors.title?.message}>
@@ -278,11 +397,11 @@ export function MessageEditor({
           <textarea id="content" rows={12} className={`${controlClass} min-h-48 py-3`} {...form.register("content")} />
         </Field>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <Button type="submit" name="intent" value="draft" variant="secondary" disabled={form.formState.isSubmitting}>
-            Guardar borrador
+          <Button type="submit" name="intent" value="draft" variant="secondary" disabled={form.formState.isSubmitting || busy}>
+            {form.formState.isSubmitting ? "Guardando…" : "Guardar borrador"}
           </Button>
-          <Button type="submit" name="intent" value="published" disabled={form.formState.isSubmitting || hidden}>
-            {hidden ? "Sigue oculto" : "Publicar para Vivi"}
+          <Button type="submit" name="intent" value="published" disabled={form.formState.isSubmitting || busy || hidden}>
+            {hidden ? "Sigue oculto" : form.formState.isSubmitting ? "Guardando…" : "Publicar para Vivi"}
           </Button>
         </div>
       </form>
@@ -290,7 +409,7 @@ export function MessageEditor({
       <section className="grid gap-4 border-t border-wine/10 pt-6">
         <h2 className="font-serif text-2xl">Fotografías y video</h2>
         <p className="text-sm leading-6 text-wine/65">
-          Las fotos se preparan antes de guardarse. Los videos se convierten a un formato que Vivi pueda ver en el celular.
+          Puedes añadir varias fotografías a este mismo mensaje. No se guarda nada hasta que pulses Guardar borrador o Publicar para Vivi.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-wine/15 px-4 text-sm">
@@ -304,9 +423,7 @@ export function MessageEditor({
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])];
                 event.target.value = "";
-                void (async () => {
-                  for (const file of files) await prepareImage(file);
-                })();
+                if (files.length > 0) void prepareImages(files);
               }}
             />
           </label>
@@ -365,7 +482,7 @@ export function MessageEditor({
                   Preparar este recorte
                 </Button>
               ) : null}
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => void queueOriginal()}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => queueOriginal()}>
                 Dejarlo en preparación
               </Button>
             </div>
@@ -373,6 +490,29 @@ export function MessageEditor({
         ) : null}
 
         <ul className="grid gap-4">
+          {staged.map((item) => (
+            <li key={item.localId} className="grid gap-3 rounded-2xl border border-dashed border-wine/20 bg-white p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">{item.fileName}</p>
+                  <p className="text-sm text-wine/60">
+                    En este mensaje, sin guardar · {formatBytes(item.file.size)}
+                  </p>
+                </div>
+                <Button type="button" variant="danger" onClick={() => unstage(item.localId)}>
+                  Quitar
+                </Button>
+              </div>
+              {item.mediaType === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={item.previewUrl} alt="" className="max-h-80 w-full rounded-xl object-contain" />
+              ) : (
+                <video className="w-full rounded-xl" controls preload="none" playsInline>
+                  <source src={item.previewUrl} />
+                </video>
+              )}
+            </li>
+          ))}
           {attachments.map((item) => (
             <li key={item.id} className="grid gap-3 rounded-2xl border border-wine/10 bg-white p-4">
               <div className="flex items-start justify-between gap-3">

@@ -5,6 +5,7 @@ import {
   canModifyOwnMessage,
   canReadMessage,
   homeForRole,
+  hasSupabaseSessionCookie,
   isSafeRedirect,
   resolvePostLoginPath,
 } from "@/lib/auth/access";
@@ -49,6 +50,12 @@ describe("acceso a mensajes", () => {
     expect(canAuthorSetStatus("draft", "hidden", false)).toBe(false);
     expect(canAuthorSetStatus("hidden", "published", false)).toBe(false);
     expect(canAuthorSetStatus("hidden", "published", true)).toBe(true);
+  });
+
+  it("reconoce la cookie de sesión sin consultar a Supabase", () => {
+    expect(hasSupabaseSessionCookie(["sb-proyecto-auth-token"])).toBe(true);
+    expect(hasSupabaseSessionCookie(["sb-proyecto-auth-token.0"])).toBe(true);
+    expect(hasSupabaseSessionCookie(["otra"])).toBe(false);
   });
 
   it("solo acepta redirecciones internas", () => {

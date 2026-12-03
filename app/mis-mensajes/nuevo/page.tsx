@@ -20,7 +20,7 @@ async function NewMessageContent() {
     <PageShell width="reading">
       <div className="mb-8 grid gap-2">
         <h1 className="font-serif text-4xl">Nuevo mensaje</h1>
-        <p className="text-wine/70">No necesitas un título. Puedes guardar un borrador y volver después.</p>
+        <p className="text-wine/70">No necesitas un título. El mensaje se guarda solo cuando pulsas Guardar borrador.</p>
       </div>
       <MessageEditor userId={profile.id} message={null} attachments={[]} />
     </PageShell>

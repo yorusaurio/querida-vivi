@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { signOut } from "@/lib/actions/auth";
+import { hasSupabaseSessionCookie } from "@/lib/auth/access";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export async function SiteHeader() {
-  const profile = isSupabaseConfigured() ? await getCurrentProfile() : null;
+  const cookieStore = await cookies();
+  const signedIn = hasSupabaseSessionCookie(cookieStore.getAll().map((cookie) => cookie.name));
+  const profile = signedIn && isSupabaseConfigured() ? await getCurrentProfile() : null;
   const links = profile
     ? profile.role === "admin"
       ? [

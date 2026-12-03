@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublicKey, getSupabaseUrl, isSupabaseConfigured } from "@/lib/env";
-import { isProtectedPath } from "@/lib/auth/access";
+import { hasSupabaseSessionCookie, isProtectedPath } from "@/lib/auth/access";
 
 function copyAuthHeaders(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach((cookie) => {
@@ -18,6 +18,14 @@ export async function updateSession(request: NextRequest) {
 
   if (!isSupabaseConfigured()) {
     return supabaseResponse;
+  }
+
+  if (!hasSupabaseSessionCookie(request.cookies.getAll().map((cookie) => cookie.name))) {
+    if (!isProtectedPath(request.nextUrl.pathname)) return supabaseResponse;
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("next", request.nextUrl.pathname);
+    return NextResponse.redirect(url);
   }
 
   const supabase = createServerClient(getSupabaseUrl(), getSupabasePublicKey(), {
