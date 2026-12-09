@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   canAccessPath,
+  canModerateSupportTicket,
+  canReadSupportTicket,
+  canReplyToSupportTicket,
+  canUseSupportDesk,
   canAuthorSetStatus,
   canModifyOwnMessage,
   canReadMessage,
@@ -65,5 +69,28 @@ describe("acceso a mensajes", () => {
     expect(resolvePostLoginPath("participant", "/admin")).toBe("/mis-mensajes");
     expect(resolvePostLoginPath("vivi", "/vivi/mensajes/1")).toBe("/vivi/mensajes/1");
     expect(homeForRole("admin")).toBe("/admin");
+  });
+
+  it("reserva el buzón a participantes y la revisión al administrador", () => {
+    expect(canUseSupportDesk("participant")).toBe(true);
+    expect(canUseSupportDesk("admin")).toBe(false);
+    expect(canUseSupportDesk("vivi")).toBe(false);
+    expect(canAccessPath("vivi", "/admin/tickets")).toBe(false);
+    expect(canAccessPath("participant", "/admin/tickets")).toBe(false);
+    expect(canAccessPath("admin", "/admin/tickets")).toBe(true);
+    expect(canReadSupportTicket(participant, "p1")).toBe(true);
+    expect(canReadSupportTicket(participant, "p2")).toBe(false);
+    expect(canReadSupportTicket(vivi, "p1")).toBe(false);
+    expect(canReadSupportTicket(admin, "p1")).toBe(true);
+    expect(canReplyToSupportTicket(participant, { ownerId: "p1", status: "open" })).toBe(true);
+    expect(canReplyToSupportTicket(participant, { ownerId: "p1", status: "in_progress" })).toBe(true);
+    expect(canReplyToSupportTicket(participant, { ownerId: "p1", status: "resolved" })).toBe(false);
+    expect(canReplyToSupportTicket(participant, { ownerId: "p2", status: "open" })).toBe(false);
+    expect(canReplyToSupportTicket(vivi, { ownerId: "v1", status: "open" })).toBe(false);
+    expect(canReplyToSupportTicket(admin, { ownerId: "p1", status: "resolved" })).toBe(true);
+    expect(canReplyToSupportTicket(admin, { ownerId: "p1", status: "closed" })).toBe(false);
+    expect(canModerateSupportTicket(admin)).toBe(true);
+    expect(canModerateSupportTicket(participant)).toBe(false);
+    expect(canModerateSupportTicket(vivi)).toBe(false);
   });
 });

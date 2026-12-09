@@ -47,6 +47,21 @@ body {
   outline-offset: 2px;
 }
 
+@keyframes desk-arrive {
+  from {
+    transform: translateY(-2.75rem);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.desk-arrive {
+  animation: desk-arrive 780ms cubic-bezier(0.16, 0.84, 0.22, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -8,6 +8,18 @@
 4. Abre el SQL Editor y ejecuta el archivo `supabase/migrations/20261201120000_init.sql` completo.
 5. Comprueba que existen los buckets privados `media` e `incoming`. La migración los crea. Si el proyecto rechaza el `insert` en `storage.buckets`, créalos a mano como privados, con los MIME y tamaños descritos en `docs/MEDIA.md`, y vuelve a ejecutar solo las políticas de `storage.objects` si faltaron.
 
+## Perfil: apellido y foto
+
+Si el proyecto ya se creó con la migración inicial, ejecuta también `supabase/migrations/20261202221000_profile_details.sql` en el SQL Editor. Añade el apellido y la foto. Sin ese paso, guardar el perfil responde que falta actualizar la base.
+
+## Color de la carta
+
+Ejecuta `supabase/migrations/20261209155000_letter_paper.sql` en el SQL Editor. Añade el color del papel. Sin ese paso, guardar un mensaje responde que falta actualizar la base. Las cartas que ya existan quedan en marfil.
+
+## Buzón de sugerencias
+
+Ejecuta `supabase/migrations/20261209170000_support_tickets.sql` en el SQL Editor. Crea los tickets privados entre participantes y administración. Sin ese paso, el buzón responde que falta actualizar la base. Vivi no entra a ese canal.
+
 ## Auth
 
 En Authentication → URL configuration:

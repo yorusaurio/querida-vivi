@@ -5,11 +5,11 @@ import { hasServiceRole } from "@/lib/env";
 
 const windows = {
   register: { limit: 5, seconds: 60 * 60 },
-  login: { limit: 10, seconds: 15 * 60 },
   recover: { limit: 5, seconds: 60 * 60 },
   create_message: { limit: 30, seconds: 60 * 60 },
   upload: { limit: 40, seconds: 60 * 60 },
   report: { limit: 10, seconds: 60 * 60 },
+  support: { limit: 12, seconds: 60 * 60 },
 } as const;
 
 export type RateAction = keyof typeof windows;

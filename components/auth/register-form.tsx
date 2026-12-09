@@ -15,7 +15,7 @@ export function RegisterForm() {
   const [tone, setTone] = useState<"error" | "success">("error");
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: "", email: "", password: "", confirmPassword: "" },
+    defaultValues: { fullName: "", lastName: "", email: "", password: "", confirmPassword: "" },
   });
 
   async function onSubmit(values: RegisterInput) {
@@ -51,7 +51,10 @@ export function RegisterForm() {
       {message ? <Notice tone={tone}>{message}</Notice> : null}
       <fieldset className="grid gap-5 border-0 p-0" disabled={pending}>
         <Field label="Nombre" htmlFor="fullName" error={form.formState.errors.fullName?.message}>
-          <input id="fullName" autoComplete="name" className={controlClass} {...form.register("fullName")} />
+          <input id="fullName" autoComplete="given-name" className={controlClass} {...form.register("fullName")} />
+        </Field>
+        <Field label="Apellido" htmlFor="lastName" error={form.formState.errors.lastName?.message}>
+          <input id="lastName" autoComplete="family-name" className={controlClass} {...form.register("lastName")} />
         </Field>
         <Field label="Correo" htmlFor="email" error={form.formState.errors.email?.message}>
           <input id="email" type="email" autoComplete="email" className={controlClass} {...form.register("email")} />

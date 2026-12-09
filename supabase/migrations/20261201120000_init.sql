@@ -21,6 +21,9 @@ create type public.message_status as enum ('draft', 'published', 'hidden');
 create type public.media_kind as enum ('image', 'video');
 create type public.processing_status as enum ('uploading', 'processing', 'ready', 'failed');
 create type public.report_status as enum ('open', 'resolved', 'dismissed');
+create type public.ticket_category as enum ('suggestion', 'complaint', 'question', 'technical');
+create type public.ticket_status as enum ('open', 'in_progress', 'resolved', 'closed');
+create type public.ticket_author_role as enum ('participant', 'admin');
 create type public.job_status as enum ('pending', 'processing', 'ready', 'failed');
 
 -- ---------------------------------------------------------------------------
@@ -30,6 +33,12 @@ create type public.job_status as enum ('pending', 'processing', 'ready', 'failed
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   full_name text not null check (char_length(full_name) between 1 and 80),
+  last_name text not null default '' check (char_length(last_name) <= 80),
+  avatar text not null default '' check (
+    avatar = ''
+    or avatar ~ '^cat:[1-9]$'
+    or avatar ~* '^[0-9a-f-]{36}/perfil/avatar\.webp$'
+  ),
   email text not null check (char_length(email) between 3 and 254),
   role public.user_role not null default 'participant',
   status public.account_status not null default 'active',
@@ -56,7 +65,10 @@ create table public.messages (
   status public.message_status not null default 'draft',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  published_at timestamptz
+  published_at timestamptz,
+  paper text not null default 'ivory' check (
+    paper in ('ivory', 'blush', 'peach', 'butter', 'mint', 'sky', 'lilac')
+  )
 );
 
 create index messages_author_updated_idx
@@ -127,6 +139,42 @@ create table public.reports (
 
 create index reports_status_idx on public.reports (status, created_at desc);
 create index reports_message_idx on public.reports (message_id);
+
+create table public.support_tickets (
+  id uuid primary key default extensions.gen_random_uuid(),
+  owner_id uuid not null references public.profiles (id) on delete cascade,
+  subject text check (subject is null or char_length(subject) between 1 and 120),
+  category public.ticket_category not null,
+  status public.ticket_status not null default 'open',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index support_tickets_owner_updated_idx
+  on public.support_tickets (owner_id, updated_at desc);
+create index support_tickets_status_updated_idx
+  on public.support_tickets (status, updated_at desc);
+create index support_tickets_category_created_idx
+  on public.support_tickets (category, created_at desc);
+create index support_tickets_created_idx
+  on public.support_tickets (created_at desc);
+create index support_tickets_pending_idx
+  on public.support_tickets (updated_at desc)
+  where status in ('open', 'in_progress');
+
+create table public.support_ticket_messages (
+  id uuid primary key default extensions.gen_random_uuid(),
+  ticket_id uuid not null references public.support_tickets (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  author_role public.ticket_author_role not null,
+  content text not null check (char_length(content) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+
+create index support_ticket_messages_ticket_created_idx
+  on public.support_ticket_messages (ticket_id, created_at);
+create index support_ticket_messages_author_idx
+  on public.support_ticket_messages (author_id);
 
 create table public.admin_audit_logs (
   id uuid primary key default extensions.gen_random_uuid(),
@@ -320,9 +368,16 @@ set search_path = ''
 as $$
 declare
   clean_name text;
+  clean_last text;
 begin
   clean_name := btrim(regexp_replace(
     coalesce(new.raw_user_meta_data ->> 'full_name', ''),
+    '[<>]',
+    '',
+    'g'
+  ));
+  clean_last := btrim(regexp_replace(
+    coalesce(new.raw_user_meta_data ->> 'last_name', ''),
     '[<>]',
     '',
     'g'
@@ -333,9 +388,12 @@ begin
   if char_length(clean_name) > 80 then
     clean_name := left(clean_name, 80);
   end if;
+  if char_length(clean_last) > 80 then
+    clean_last := left(clean_last, 80);
+  end if;
 
-  insert into public.profiles (id, full_name, email, role, status)
-  values (new.id, clean_name, coalesce(new.email, ''), 'participant', 'active');
+  insert into public.profiles (id, full_name, last_name, email, role, status)
+  values (new.id, clean_name, clean_last, coalesce(new.email, ''), 'participant', 'active');
 
   return new;
 end;
@@ -358,7 +416,22 @@ $$;
 revoke all on function private.is_admin() from public;
 revoke all on function private.is_vivi() from public;
 revoke all on function private.is_active_user() from public;
+create or replace function private.touch_support_ticket()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.support_tickets
+  set updated_at = pg_catalog.now()
+  where id = new.ticket_id;
+  return new;
+end;
+$$;
+
 revoke all on function private.set_updated_at() from public;
+revoke all on function private.touch_support_ticket() from public;
 revoke all on function private.protect_profile() from public;
 revoke all on function private.protect_message() from public;
 revoke all on function private.handle_new_user() from public;
@@ -850,6 +923,14 @@ create trigger media_jobs_touch
   before update on public.media_jobs
   for each row execute function private.set_updated_at();
 
+create trigger support_tickets_touch
+  before update on public.support_tickets
+  for each row execute function private.set_updated_at();
+
+create trigger support_ticket_messages_touch_parent
+  after insert on public.support_ticket_messages
+  for each row execute function private.touch_support_ticket();
+
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.handle_new_user();
@@ -872,13 +953,16 @@ revoke all on table public.reports from public, anon, authenticated;
 revoke all on table public.admin_audit_logs from public, anon, authenticated;
 revoke all on table public.rate_limit_events from public, anon, authenticated;
 
-grant select (id, full_name, role, status, created_at, updated_at)
+grant select (id, full_name, last_name, avatar, role, status, created_at, updated_at)
   on public.profiles to authenticated;
-grant update (full_name, updated_at) on public.profiles to authenticated;
+grant update (full_name, last_name, avatar, updated_at) on public.profiles to authenticated;
 
 grant select, delete on public.messages to authenticated;
-grant insert (author_id, title, content, status) on public.messages to authenticated;
-grant update (title, content, status, updated_at) on public.messages to authenticated;
+grant select, insert on public.support_tickets to authenticated;
+grant update (status, updated_at) on public.support_tickets to authenticated;
+grant select, insert on public.support_ticket_messages to authenticated;
+grant insert (author_id, title, content, status, paper) on public.messages to authenticated;
+grant update (title, content, status, updated_at, paper) on public.messages to authenticated;
 
 grant select, delete on public.message_attachments to authenticated;
 grant select on public.media_jobs to authenticated;
@@ -890,6 +974,8 @@ grant select, insert, update, delete on public.messages to service_role;
 grant select, insert, update, delete on public.message_attachments to service_role;
 grant select, insert, update, delete on public.media_jobs to service_role;
 grant select, insert, update, delete on public.reports to service_role;
+grant select, insert, update, delete on public.support_tickets to service_role;
+grant select, insert, update, delete on public.support_ticket_messages to service_role;
 grant select, insert, update, delete on public.admin_audit_logs to service_role;
 grant select, insert, delete on public.rate_limit_events to service_role;
 grant usage, select on all sequences in schema public to service_role;
@@ -908,6 +994,10 @@ alter table public.media_jobs enable row level security;
 alter table public.media_jobs force row level security;
 alter table public.reports enable row level security;
 alter table public.reports force row level security;
+alter table public.support_tickets enable row level security;
+alter table public.support_tickets force row level security;
+alter table public.support_ticket_messages enable row level security;
+alter table public.support_ticket_messages force row level security;
 alter table public.admin_audit_logs enable row level security;
 alter table public.admin_audit_logs force row level security;
 alter table public.rate_limit_events enable row level security;
@@ -1094,6 +1184,126 @@ create policy audit_select_admin
   for select
   to authenticated
   using ((select private.is_admin()));
+
+create or replace function public.create_support_ticket(
+  p_subject text,
+  p_category public.ticket_category,
+  p_content text
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  new_id uuid;
+  clean_subject text;
+  clean_content text;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Tu sesión expiró.' using errcode = '42501';
+  end if;
+  clean_subject := nullif(btrim(coalesce(p_subject, '')), '');
+  clean_content := btrim(coalesce(p_content, ''));
+  if clean_subject is not null and char_length(clean_subject) > 120 then
+    raise exception 'El asunto es demasiado largo.';
+  end if;
+  if char_length(clean_content) < 1 or char_length(clean_content) > 4000 then
+    raise exception 'Revisa el mensaje.';
+  end if;
+  insert into public.support_tickets (owner_id, subject, category)
+  values ((select auth.uid()), clean_subject, p_category)
+  returning id into new_id;
+  insert into public.support_ticket_messages (ticket_id, author_id, author_role, content)
+  values (new_id, (select auth.uid()), 'participant', clean_content);
+  return new_id;
+end;
+$$;
+
+revoke all on function public.create_support_ticket(text, public.ticket_category, text) from public;
+grant execute on function public.create_support_ticket(text, public.ticket_category, text) to authenticated;
+
+create policy support_tickets_select
+  on public.support_tickets
+  for select
+  to authenticated
+  using (
+    (select private.is_admin())
+    or (
+      owner_id = (select auth.uid())
+      and (select private.is_active_user())
+      and not (select private.is_vivi())
+      and not (select private.is_admin())
+    )
+  );
+
+create policy support_tickets_insert
+  on public.support_tickets
+  for insert
+  to authenticated
+  with check (
+    owner_id = (select auth.uid())
+    and status = 'open'
+    and (select private.is_active_user())
+    and not (select private.is_admin())
+    and not (select private.is_vivi())
+  );
+
+create policy support_tickets_update
+  on public.support_tickets
+  for update
+  to authenticated
+  using ((select private.is_admin()))
+  with check ((select private.is_admin()));
+
+create policy support_ticket_messages_select
+  on public.support_ticket_messages
+  for select
+  to authenticated
+  using (
+    (select private.is_admin())
+    or exists (
+      select 1
+      from public.support_tickets as ticket
+      where ticket.id = support_ticket_messages.ticket_id
+        and ticket.owner_id = (select auth.uid())
+        and (select private.is_active_user())
+        and not (select private.is_vivi())
+    )
+  );
+
+create policy support_ticket_messages_insert
+  on public.support_ticket_messages
+  for insert
+  to authenticated
+  with check (
+    author_id = (select auth.uid())
+    and (
+      (
+        author_role = 'participant'
+        and (select private.is_active_user())
+        and not (select private.is_admin())
+        and not (select private.is_vivi())
+        and exists (
+          select 1
+          from public.support_tickets as ticket
+          where ticket.id = ticket_id
+            and ticket.owner_id = (select auth.uid())
+            and ticket.status in ('open', 'in_progress')
+        )
+      )
+      or (
+        author_role = 'admin'
+        and (select private.is_admin())
+        and exists (
+          select 1
+          from public.support_tickets as ticket
+          where ticket.id = ticket_id
+            and ticket.status <> 'closed'
+        )
+      )
+    )
+  );
 
 -- ---------------------------------------------------------------------------
 -- Storage privado

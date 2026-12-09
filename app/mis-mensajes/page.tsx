@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { SquarePen } from "lucide-react";
 import { Suspense } from "react";
-import { PageShell } from "@/components/layout/page-shell";
+import { DrawnHeading, SketchPage, sketchCard, sketchStamp } from "@/components/layout/sketch";
 import { Pagination } from "@/components/ui/pagination";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
@@ -31,18 +32,19 @@ async function MessagesContent({
   const { messages, count } = await listOwnMessages(profile.id, page);
 
   return (
-    <PageShell>
+    <SketchPage>
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="grid gap-2">
-          <h1 className="font-serif text-4xl">Mis mensajes</h1>
+          <DrawnHeading>Mis mensajes</DrawnHeading>
           <p className="text-wine/70">Solo tú puedes ver y cambiar lo que escribes.</p>
         </div>
-        <Link href="/mis-mensajes/nuevo" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-deep px-4 text-sm text-ivory">
+        <Link href="/mis-mensajes/nuevo" className={`inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm font-medium ${sketchStamp}`}>
+          <SquarePen className="size-5 shrink-0" aria-hidden="true" />
           Nuevo mensaje
         </Link>
       </div>
       {messages.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-wine/20 px-6 py-12">
+        <div className={`${sketchCard} px-6 py-12`}>
           <p className="font-serif text-2xl">Todavía no has escrito ningún mensaje.</p>
           <p className="mt-2 text-wine/70">Cuando quieras, puedes empezar una carta para Vivi.</p>
         </div>
@@ -50,7 +52,7 @@ async function MessagesContent({
         <ul className="grid gap-4">
           {messages.map((message) => (
             <li key={message.id}>
-              <Link href={`/mis-mensajes/${message.id}`} className="grid gap-2 rounded-2xl border border-wine/10 bg-white px-5 py-4">
+              <Link href={`/mis-mensajes/${message.id}`} className={`grid gap-2 px-5 py-4 ${sketchCard}`}>
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="text-raspberry">{messageStatusLabel(message.status)}</span>
                   <span className="text-wine/50">{formatDay(message.updated_at)}</span>
@@ -62,7 +64,7 @@ async function MessagesContent({
           ))}
         </ul>
       )}
-      <Pagination page={page} count={count} pageSize={pageSize} hrefFor={(next) => `/mis-mensajes?page=${next}`} />
-    </PageShell>
+      <Pagination page={page} count={count} pageSize={pageSize} hrefFor={(next) => `/mis-mensajes?page=${next}`} drawn />
+    </SketchPage>
   );
 }

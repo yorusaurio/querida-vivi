@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isStoredAvatar } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { resolvePostLoginPath } from "@/lib/auth/access";
@@ -56,7 +57,7 @@ export async function signUp(input: unknown) {
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { full_name: parsed.data.fullName },
+      data: { full_name: parsed.data.fullName, last_name: parsed.data.lastName },
       emailRedirectTo: `${site}/auth/callback?next=/mis-mensajes`,
     },
   });
@@ -79,10 +80,6 @@ export async function signIn(input: unknown) {
     return { ok: false as const, message: "Revisa el correo y la contraseña.", fieldErrors: fieldErrors(parsed.error) };
   }
   if (!isSupabaseConfigured()) return offline;
-
-  const ip = await getClientIp();
-  const limited = await enforceRateLimit("login", rateBucket(["login", ip]));
-  if (!limited.ok) return limited;
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
@@ -154,7 +151,7 @@ export async function signOut() {
 export async function updateProfile(input: unknown) {
   const parsed = profileSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false as const, message: "Revisa tu nombre.", fieldErrors: fieldErrors(parsed.error) };
+    return { ok: false as const, message: "Revisa tu nombre y tu apellido.", fieldErrors: fieldErrors(parsed.error) };
   }
   if (!isSupabaseConfigured()) return offline;
 
@@ -163,13 +160,28 @@ export async function updateProfile(input: unknown) {
   if (profile.status !== "active") {
     return { ok: false as const, message: "Tu cuenta está suspendida." };
   }
+  if (parsed.data.avatar.includes("/") && !isStoredAvatar(profile.id, parsed.data.avatar)) {
+    return { ok: false as const, message: "La foto elegida no es válida." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("profiles")
-    .update({ full_name: parsed.data.fullName })
+    .update({
+      full_name: parsed.data.fullName,
+      last_name: parsed.data.lastName,
+      avatar: parsed.data.avatar,
+    })
     .eq("id", profile.id);
 
-  if (error) return { ok: false as const, message: "No pudimos guardar tu nombre." };
-  return { ok: true as const, message: "Guardamos tu nombre." };
+  if (error) {
+    if (/last_name|avatar|column/i.test(error.message)) {
+      return {
+        ok: false as const,
+        message: "Falta aplicar el cambio de la base. Ejecuta supabase/migrations/20261202221000_profile_details.sql en Supabase.",
+      };
+    }
+    return { ok: false as const, message: "No pudimos guardar tu perfil." };
+  }
+  return { ok: true as const, message: "Guardamos tu perfil." };
 }

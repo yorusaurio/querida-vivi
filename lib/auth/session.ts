@@ -7,6 +7,8 @@ import { homeForRole, type AccountStatus, type Role } from "@/lib/auth/access";
 export type AppProfile = {
   id: string;
   fullName: string;
+  lastName: string;
+  avatar: string;
   email: string;
   role: Role;
   status: AccountStatus;
@@ -29,17 +31,29 @@ export const getCurrentProfile = cache(async (): Promise<AppProfile | null> => {
   const claims = data?.claims;
   if (error || !claims?.sub) return null;
 
-  const { data: profile } = await supabase
+  const extended = await supabase
     .from("profiles")
-    .select("id, full_name, role, status, created_at")
+    .select("id, full_name, last_name, avatar, role, status, created_at")
     .eq("id", claims.sub)
     .maybeSingle();
+
+  let profile = extended.data;
+  if (extended.error && /last_name|avatar/i.test(extended.error.message)) {
+    const basic = await supabase
+      .from("profiles")
+      .select("id, full_name, role, status, created_at")
+      .eq("id", claims.sub)
+      .maybeSingle();
+    profile = basic.data ? { ...basic.data, last_name: "", avatar: "" } : null;
+  }
 
   if (!profile || !isRole(profile.role) || !isStatus(profile.status)) return null;
 
   return {
     id: profile.id,
     fullName: profile.full_name,
+    lastName: "last_name" in profile ? profile.last_name : "",
+    avatar: "avatar" in profile ? profile.avatar : "",
     email: typeof claims.email === "string" ? claims.email : "",
     role: profile.role,
     status: profile.status,

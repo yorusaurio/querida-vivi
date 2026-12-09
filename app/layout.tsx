@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Geist } from "next/font/google";
 import { Suspense } from "react";
 import { HeaderFallback, SiteHeader } from "@/components/layout/site-header";
+import { SupportGate } from "@/components/support/support-gate";
 import "./globals.css";
 
 const geist = Geist({
@@ -36,6 +37,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SiteHeader />
         </Suspense>
         <main id="contenido">{children}</main>
+        <Suspense fallback={null}>
+          <SupportGate />
+        </Suspense>
       </body>
     </html>
   );

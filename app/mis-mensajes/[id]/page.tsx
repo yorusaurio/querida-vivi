@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DeleteMessageButton } from "@/components/messages/delete-message-button";
 import { MessageEditor, type ComposerAttachment } from "@/components/messages/message-editor";
+import { SentLetter } from "@/components/messages/sent-letter";
 import { ProcessingPoller } from "@/components/messages/processing-poller";
-import { PageShell } from "@/components/layout/page-shell";
+import { SketchPage } from "@/components/layout/sketch";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth/session";
 import { getOwnMessage, signAttachments } from "@/lib/data/messages";
@@ -37,24 +38,37 @@ async function EditMessageContent({ params }: { params: Promise<{ id: string }> 
   }));
 
   return (
-    <PageShell width="reading">
+    <SketchPage width="reading">
       <ProcessingPoller active={attachments.some((item) => item.processingStatus === "processing" || item.processingStatus === "uploading")} />
-      <div className="mb-8 grid gap-2">
-        <h1 className="font-serif text-4xl">{result.message.title || "Mensaje"}</h1>
-      </div>
-      <MessageEditor
-        userId={profile.id}
-        message={{
-          id: result.message.id,
-          title: result.message.title,
-          content: result.message.content,
-          status: result.message.status,
-        }}
-        attachments={attachments}
-      />
+      {result.message.status === "published" ? (
+        <SentLetter
+          userId={profile.id}
+          message={{
+            id: result.message.id,
+            title: result.message.title,
+            content: result.message.content,
+            status: "published",
+            publishedAt: result.message.published_at,
+            paper: result.message.paper,
+          }}
+          attachments={attachments}
+        />
+      ) : (
+        <MessageEditor
+          userId={profile.id}
+          message={{
+            id: result.message.id,
+            title: result.message.title,
+            content: result.message.content,
+            status: result.message.status,
+            paper: result.message.paper,
+          }}
+          attachments={attachments}
+        />
+      )}
       <div className="mt-10">
         <DeleteMessageButton messageId={result.message.id} />
       </div>
-    </PageShell>
+    </SketchPage>
   );
 }

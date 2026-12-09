@@ -11,6 +11,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hasServiceRole } from "@/lib/env";
 import { fieldErrors, messageSchema } from "@/lib/validation/schemas";
 
+function messageWriteError(raw: string) {
+  if (/paper/i.test(raw) && /column|schema cache|does not exist|permission denied/i.test(raw)) {
+    return "Falta aplicar el cambio de la base. Ejecuta supabase/migrations/20261209155000_letter_paper.sql en Supabase.";
+  }
+  return mapDatabaseError(raw);
+}
+
 async function requireActiveAuthor() {
   const profile = await getCurrentProfile();
   if (!profile) return { ok: false as const, message: "Tu sesión expiró. Vuelve a entrar." };
@@ -51,12 +58,13 @@ export async function createMessage(input: unknown) {
       title,
       content,
       status: parsed.data.intent,
+      paper: parsed.data.paper,
     })
     .select("id")
     .single();
 
   if (error || !data) {
-    return { ok: false as const, message: mapDatabaseError(error?.message ?? "") };
+    return { ok: false as const, message: messageWriteError(error?.message ?? "") };
   }
 
   revalidatePath("/mis-mensajes");
@@ -98,11 +106,12 @@ export async function updateMessage(messageId: string, input: unknown) {
       title: parsed.data.title?.trim() ? parsed.data.title.trim() : null,
       content: parsed.data.content,
       status: nextStatus,
+      paper: parsed.data.paper,
     })
     .eq("id", messageId)
     .eq("author_id", author.profile.id);
 
-  if (error) return { ok: false as const, message: mapDatabaseError(error.message) };
+  if (error) return { ok: false as const, message: messageWriteError(error.message) };
 
   revalidatePath("/mis-mensajes");
   revalidatePath(`/mis-mensajes/${messageId}`);

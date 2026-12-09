@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { requestPasswordReset, updatePassword, updateProfile } from "@/lib/actions/auth";
-import { profileSchema, recoverySchema, resetPasswordSchema } from "@/lib/validation/schemas";
+import { requestPasswordReset, updatePassword } from "@/lib/actions/auth";
+import { recoverySchema, resetPasswordSchema } from "@/lib/validation/schemas";
 import { Button } from "@/components/ui/button";
 import { Field, controlClass } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
@@ -68,31 +68,3 @@ export function ResetPasswordForm() {
   );
 }
 
-export function ProfileForm({ fullName }: { fullName: string }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const [tone, setTone] = useState<"error" | "success">("success");
-  const form = useForm<{ fullName: string }>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: { fullName },
-  });
-
-  return (
-    <form
-      className="grid gap-5"
-      noValidate
-      onSubmit={form.handleSubmit(async (values) => {
-        const result = await updateProfile(values);
-        setTone(result.ok ? "success" : "error");
-        setMessage(result.message ?? null);
-      })}
-    >
-      {message ? <Notice tone={tone}>{message}</Notice> : null}
-      <Field label="Nombre" htmlFor="fullName" error={form.formState.errors.fullName?.message}>
-        <input id="fullName" autoComplete="name" className={controlClass} {...form.register("fullName")} />
-      </Field>
-      <Button type="submit" disabled={form.formState.isSubmitting}>
-        {form.formState.isSubmitting ? "Guardando…" : "Guardar nombre"}
-      </Button>
-    </form>
-  );
-}

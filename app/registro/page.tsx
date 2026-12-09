@@ -9,7 +9,7 @@ export default function RegisterPage() {
       <div className="grid gap-6">
         <div className="grid gap-2">
           <h1 className="font-serif text-4xl">Crear cuenta</h1>
-          <p className="text-wine/70">Tu nombre puede cambiarse después desde el perfil.</p>
+          <p className="text-wine/70">Tu nombre y tu apellido se pueden cambiar después desde el perfil.</p>
         </div>
         <RegisterForm />
       </div>

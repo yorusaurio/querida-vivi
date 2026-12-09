@@ -16,7 +16,8 @@ describe("registro", () => {
     const user = userEvent.setup();
     render(<RegisterForm />);
 
-    await user.type(screen.getByLabelText("Nombre"), "Ana Ruiz");
+    await user.type(screen.getByLabelText("Nombre"), "Ana");
+    await user.type(screen.getByLabelText("Apellido"), "Ruiz");
     await user.type(screen.getByLabelText("Correo"), "ana@ejemplo.com");
     await user.type(screen.getByLabelText("Contraseña"), "carta123");
     await user.type(screen.getByLabelText("Confirmar contraseña"), "carta123");

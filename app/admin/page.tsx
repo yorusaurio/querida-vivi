@@ -4,6 +4,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { requireRole } from "@/lib/auth/session";
 import { formatBytes } from "@/lib/media/limits";
+import { displayName } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import { formatDay } from "@/lib/format";
 
@@ -36,11 +37,21 @@ async function AdminContent() {
   const supabase = await createClient();
   const statsResult = await supabase.rpc("admin_dashboard_stats");
   const stats = (statsResult.data ?? {}) as Partial<Stats>;
-  const recent = await supabase
+  const recentExtended = await supabase
     .from("profiles")
-    .select("id, full_name, role, created_at")
+    .select("id, full_name, last_name, role, created_at")
     .order("created_at", { ascending: false })
     .limit(6);
+  const recentPeople = recentExtended.error
+    ? ((
+        await supabase
+          .from("profiles")
+          .select("id, full_name, role, created_at")
+          .order("created_at", { ascending: false })
+          .limit(6)
+      ).data ?? []
+      ).map((person) => ({ ...person, last_name: "" }))
+    : (recentExtended.data ?? []);
   const failures = await supabase
     .from("message_attachments")
     .select("id, file_name, error_message, updated_at")
@@ -89,9 +100,9 @@ async function AdminContent() {
         <section className="grid gap-3">
           <h2 className="font-serif text-2xl">Últimos registros</h2>
           <ul className="grid gap-2 text-sm">
-            {(recent.data ?? []).map((person) => (
+            {recentPeople.map((person) => (
               <li key={person.id}>
-                <Link href="/admin/usuarios">{person.full_name}</Link>
+                <Link href="/admin/usuarios">{displayName(person.full_name, person.last_name)}</Link>
                 <span className="text-wine/50"> · {formatDay(person.created_at)}</span>
               </li>
             ))}
