@@ -15,12 +15,30 @@ const fraunces = Fraunces({
   variable: "--font-fraunces",
 });
 
+const siteUrl = "https://querida-vivi.netlify.app";
+const description = "Un espacio privado para compartir historias, recuerdos y palabras con Vivi.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: "Querida Vivi",
     template: "%s · Querida Vivi",
   },
-  description: "Un espacio privado para compartir historias, recuerdos y palabras con Vivi.",
+  description,
+  applicationName: "Querida Vivi",
+  openGraph: {
+    title: "Querida Vivi",
+    description,
+    url: siteUrl,
+    siteName: "Querida Vivi",
+    locale: "es_PE",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Querida Vivi",
+    description,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
