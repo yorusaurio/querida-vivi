@@ -13,7 +13,7 @@ export default function TermsPage() {
         <p className="mt-4 text-sm text-wine/60">Vigentes desde el 10 de diciembre de 2026.</p>
         <div className="mt-6 grid gap-5 text-base leading-7 text-wine/80">
           <p>
-            Estas condiciones regulan el tratamiento de datos personales en Querida Vivi, un espacio privado para dejar cartas, fotografías y videos a Viviana. No describen cómo se usa la página en el día a día. Al crear una cuenta, usted acepta este tratamiento.
+            Estas condiciones regulan el tratamiento de datos personales en Querida Vivi y el uso de este espacio privado, destinado a dejar cartas, fotografías y videos a Viviana. Al crear una cuenta, usted las acepta.
           </p>
 
           <h2 className="font-serif text-2xl leading-tight text-wine">Responsable</h2>
@@ -87,6 +87,24 @@ export default function TermsPage() {
             . Indique el correo con el que se registró, el derecho que ejerce y, si corresponde, qué dato debe corregirse o suprimirse. Para eliminar la cuenta, pida expresamente la supresión. Esa supresión alcanza la cuenta, el perfil, los borradores, los archivos, las consultas y las cartas publicadas, salvo que una norma obligue a conservar algún registro.
           </p>
           <p>La respuesta se dará en los plazos del reglamento de la Ley N.° 29733. Puede acreditar su identidad si el pedido lo requiere.</p>
+
+          <h2 className="font-serif text-2xl leading-tight text-wine">Mensajes que no se admiten</h2>
+          <p>
+            Este espacio es para Viviana. No se admite un mensaje malintencionado, ofensivo, amenazante, humillante o que la hostigue, intimide o dañe, ni un mensaje o archivo con ese fin dirigido a otra persona.
+          </p>
+          <p>
+            Quien administra Querida Vivi se reserva el derecho de ocultar o eliminar ese mensaje, y de suspender o eliminar la cuenta de quien lo envía. La medida puede adoptarse de inmediato, de oficio o a partir de un reporte, para evitar que el contenido llegue a Viviana o permanezca a su alcance. Puede conservarse lo necesario para acreditar lo ocurrido.
+          </p>
+          <p>
+            Esa reserva se apoya en estas condiciones, aceptadas al crear la cuenta; en la prohibición de ejercer un derecho de forma abusiva, prevista en el artículo II del Título Preliminar del Código Civil; y en la protección de la dignidad, el honor, la buena reputación y la intimidad, reconocida en los artículos 1 y 2 de la Constitución. La medida del espacio no reemplaza una denuncia ante la autoridad si la conducta también constituye una infracción o un delito.
+          </p>
+          <p>
+            Si considera que la suspensión o la eliminación fue un error, puede escribir a{" "}
+            <a href="mailto:sebastian1987102@gmail.com" className={mailClass}>
+              sebastian1987102@gmail.com
+            </a>
+            .
+          </p>
 
           <h2 className="font-serif text-2xl leading-tight text-wine">Seguridad</h2>
           <p>
