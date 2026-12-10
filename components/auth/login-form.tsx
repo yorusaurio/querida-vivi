@@ -6,9 +6,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "@/lib/actions/auth";
 import { loginSchema } from "@/lib/validation/schemas";
+import { sketchControl, sketchInk } from "@/components/layout/sketch";
 import { Button } from "@/components/ui/button";
-import { Field, controlClass } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
+
+const quietLink = `${sketchInk} inline-flex min-h-11 items-center justify-center px-4 text-sm font-medium hover:bg-[#fff3ea]`;
 
 type LoginValues = {
   email: string;
@@ -38,21 +41,33 @@ export function LoginForm({ next, linkError }: { next?: string; linkError?: bool
 
   return (
     <form className="grid gap-5" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-      {linkError ? <Notice tone="error">El enlace ya no es válido. Solicita uno nuevo.</Notice> : null}
-      {message ? <Notice tone="error">{message}</Notice> : null}
+      {linkError ? (
+        <Notice tone="error" drawn>
+          El enlace ya no es válido. Solicita uno nuevo.
+        </Notice>
+      ) : null}
+      {message ? (
+        <Notice tone="error" drawn>
+          {message}
+        </Notice>
+      ) : null}
       <input type="hidden" {...form.register("next")} />
       <Field label="Correo" htmlFor="email" error={form.formState.errors.email?.message}>
-        <input id="email" type="email" autoComplete="email" className={controlClass} {...form.register("email")} />
+        <input id="email" type="email" autoComplete="email" className={sketchControl} {...form.register("email")} />
       </Field>
       <Field label="Contraseña" htmlFor="password" error={form.formState.errors.password?.message}>
-        <input id="password" type="password" autoComplete="current-password" className={controlClass} {...form.register("password")} />
+        <input id="password" type="password" autoComplete="current-password" className={sketchControl} {...form.register("password")} />
       </Field>
-      <Button type="submit" disabled={form.formState.isSubmitting}>
+      <Button type="submit" variant="stamp" className="w-full" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? "Entrando…" : "Entrar"}
       </Button>
-      <div className="flex flex-col gap-2 text-sm text-wine/70">
-        <Link href="/recuperar-contrasena">Olvidé mi contraseña</Link>
-        <Link href="/registro">Crear una cuenta</Link>
+      <div className="grid gap-2">
+        <Link href="/recuperar-contrasena" className={quietLink}>
+          Olvidé mi contraseña
+        </Link>
+        <Link href="/registro" className={quietLink}>
+          Crear una cuenta
+        </Link>
       </div>
     </form>
   );

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
+import { AuthSheet } from "@/components/auth/auth-sheet";
 import { LoginForm } from "@/components/auth/login-form";
-import { PageShell } from "@/components/layout/page-shell";
-import { PageSkeleton } from "@/components/ui/skeleton";
+import { SketchPage } from "@/components/layout/sketch";
 
 export const metadata = { title: "Entrar" };
 
@@ -11,7 +11,13 @@ export default function LoginPage({
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense
+      fallback={
+        <SketchPage width="narrow">
+          <div className="h-80 animate-pulse rounded-[1.5rem_1.9rem_1.45rem_1.7rem] border-2 border-wine/30 bg-white" />
+        </SketchPage>
+      }
+    >
       <LoginContent searchParams={searchParams} />
     </Suspense>
   );
@@ -24,14 +30,8 @@ async function LoginContent({
 }) {
   const params = await searchParams;
   return (
-    <PageShell width="narrow">
-      <div className="grid gap-6">
-        <div className="grid gap-2">
-          <h1 className="font-serif text-4xl">Entrar</h1>
-          <p className="text-wine/70">Usa el correo y la contraseña de tu cuenta.</p>
-        </div>
-        <LoginForm next={params.next} linkError={params.error === "enlace"} />
-      </div>
-    </PageShell>
+    <AuthSheet title="Entrar" lede="Usa el correo y la contraseña de tu cuenta." cat="/gatos/gato-06.jpg">
+      <LoginForm next={params.next} linkError={params.error === "enlace"} />
+    </AuthSheet>
   );
 }
